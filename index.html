@@ -32,11 +32,11 @@ if (tg) { tg.ready(); tg.expand(); tg.onEvent('viewportChanged', fit); tg.disabl
 // ---------- data ----------
 const LOCS = [
   { name: 'КОМНАТА', bg: 'img/bg1.jpg', fx: 0.55, wall: '#5a3a22', line: '#3e2716', floor: '#3a2a20', ceil: '#1a1410', foes: ['kolya', 'misha', 'brikx1'], flee: 'го в некст комнату' },
-  { name: 'ЭТАЖ', bg: 'img/bg2.jpg', fx: 0.25, wall: '#4a4a56', line: '#30303a', floor: '#2a2a30', ceil: '#121216', foes: ['nams', 'sega'], flee: 'го в некст этаж' },
+  { name: 'ЭТАЖ', bg: 'img/bg2.jpg', fx: 0.25, wall: '#4a4a56', line: '#30303a', floor: '#2a2a30', ceil: '#121216', foes: ['nams', 'sega', 'eren'], flee: 'го в некст этаж' },
   { name: 'ДОМ', bg: 'img/bg3.jpg', fx: 0.55, alt: { bg: 'img/bg4.jpg', fx: 0.4 }, wall: '#7a2a1e', line: '#521810', floor: '#302020', ceil: '#140a0a', foes: ['valera', 'sanya', 'brikx3'], flee: 'го в некст дом' },
   { name: 'ЛОГОВО МАКСА', bg: 'img/bg.webp', fx: 0.5, wall: '#3a0a0a', line: '#200404', floor: '#1a0505', ceil: '#0a0000', foes: ['brikx2'] },
 ];
-const NAMES = { kolya: 'КОЛЯ', misha: 'МИША', brikx1: 'БРИК', brikx2: 'БРИК', brikx3: 'БРИК', nams: 'НАМС', sega: 'СЕГА', valera: 'ВАЛЕРА', sanya: 'САНЯ', max: 'МАКС' };
+const NAMES = { kolya: 'КОЛЯ', misha: 'МИША', brikx1: 'БРИК', brikx2: 'БРИК', brikx3: 'БРИК', nams: 'НАМС', sega: 'СЕГА', valera: 'ВАЛЕРА', sanya: 'САНЯ', eren: 'ЭРЕН', max: 'МАКС' };
 const nm = lv => NAMES[lv.id];
 const MAXSPR = ['max1', 'max2', 'max3', 'max']; // Max's photo per encounter; the vodka one is saved for the final
 function shadow(src) {
@@ -46,14 +46,14 @@ function shadow(src) {
   return c;
 }
 const TAUNTS = ['сынок....', 'мин гокубын!', 'уруй айхал!', 'всё. теперь серьёзно.']; // Max per encounter
-const QUOTES = { nams: 'урагшаа!!!', misha: 'хахахахахах', sega: 'гаддэмит', kolya: 'справедливо', valera: 'ХХААААА!', sanya: 'Es ist vorbei.', brikx1: 'дшч', brikx3: 'а так если честно...', brikx2: 'бля братан' }; // brikx in order of appearance: room, house, lair
+const QUOTES = { nams: 'урагшаа!!!', misha: 'хахахахахах', sega: 'гаддэмит', kolya: 'справедливо', valera: 'ХХААААА!', sanya: 'Es ist vorbei.', eren: 'сё сё брат', brikx1: 'дшч', brikx3: 'а так если честно...', brikx2: 'бля братан' }; // brikx in order of appearance: room, house, lair
 const LEVELS = [];
 LOCS.forEach((L, i) => {
   L.foes.forEach((id, j) => LEVELS.push({ loc: i, id, rate: 2 + i * 0.6 + j * 0.3, ...(L.alt && j % 2 ? L.alt : {}) }));
   LEVELS.push({ loc: i, id: 'max', boss: true, final: i === 3, rate: i === 3 ? 5 : 3 + i * 0.6, ...(L.alt && L.foes.length % 2 ? L.alt : {}) }); // sips/sec
 });
 const ALL_LINES = LEVELS.filter(l => !l.final).map(l => l.boss ? TAUNTS[l.loc] : QUOTES[l.id]);
-console.assert(LEVELS.length === 13 && LEVELS[12].final && LEVELS.filter(l => l.boss).length === 4, 'level table broken');
+console.assert(LEVELS[LEVELS.length - 1].final && LEVELS.filter(l => l.boss).length === 4, 'level table broken');
 
 // ---------- sprites: photo -> chunky posterized pixels ----------
 const SPR = {};
