@@ -39,7 +39,8 @@ function shadow(src) {
   x.globalCompositeOperation = 'source-atop'; x.fillStyle = '#050505'; x.fillRect(0, 0, c.width, c.height);
   return c;
 }
-const TAUNTS = ['ну давай, попробуй', 'опять ты?', 'последний раз говорю...', 'всё. теперь серьёзно.'];
+const TAUNTS = ['сынок....', 'мин гокубын!', 'уруй айхал!', 'всё. теперь серьёзно.']; // Max per encounter
+const QUOTES = { nams: 'урагшаа!!!', misha: 'хахахахахах', sega: 'гаддэмит', kolya: 'справедливо', valera: 'ХХААААА!', sanya: 'Es ist vorbei.', brikx1: 'дшч', brikx3: 'а так если честно...', brikx2: 'бля братан' }; // brikx in order of appearance: room, house, lair
 const LEVELS = [];
 LOCS.forEach((L, i) => {
   L.foes.forEach((id, j) => LEVELS.push({ loc: i, id, rate: 2 + i * 0.6 + j * 0.3 }));
@@ -268,14 +269,14 @@ function frame(ms) {
   if (st === 'intro') {
     txt(`${loc.name}${lv.boss ? ' — БОСС' : ''}`, W / 2, 30, 10, '#aaa');
     txt(nm(lv), W / 2, 56, 22, lv.boss ? '#e03020' : '#ffcc00');
-    if (lv.boss) bubble(TAUNTS[lv.loc], 70);
+    bubble(lv.boss ? TAUNTS[lv.loc] : QUOTES[lv.id], 70);
     if (el > 1200) txt(String(3 - Math.floor((el - 1200) / 600)), W / 2, 200, 40, '#fff');
   }
   if (st === 'fight' && el < 600) txt('ПЕЙ!', W / 2, 140, 30, '#ffcc00');
   if (st === 'fight' && el > 600 && el < 3000 && !ps) txt('ТАПАЙ!', W / 2, 140, 18, '#fff');
   if (st === 'win') { txt(`${nm(lv)} В ОТКЛЮЧКЕ`, W / 2, 50, 12, '#ffcc00'); if (el > 900) txt('ТАПНИ ДАЛЬШЕ', W / 2, 70, 9); }
   if (st === 'flee') { if (el < 1600) bubble(loc.flee, 60); else txt('??? СВАЛИЛ...', W / 2, 60, 12, '#ffcc00'); if (el > 2200) txt('ТАПНИ ЗА НИМ', W / 2, 80, 9); }
-  if (st === 'lose') { txt(`${nm(lv)} ПЕРЕПИЛ ТЕБЯ`, W / 2, 50, 11, '#fff'); if (lv.boss) bubble('слабак', 62); if (el > 900) txt('ТАПНИ — ЕЩЁ РАЗ', W / 2, 100, 9); }
+  if (st === 'lose') { txt(`${nm(lv)} ПЕРЕПИЛ ТЕБЯ`, W / 2, 50, 11, '#fff'); bubble(lv.boss ? 'слабак' : QUOTES[lv.id], 62); if (el > 900) txt('ТАПНИ — ЕЩЁ РАЗ', W / 2, 100, 9); }
   if (st === 'end') {
     if (el < 1500) bubble('я же говорил', 60);
     else { txt('МАКСА', W / 2, 100, 24, '#e03020'); txt('НЕВОЗМОЖНО', W / 2, 124, 16, '#ffcc00'); txt('ПЕРЕПИТЬ', W / 2, 146, 16, '#ffcc00'); }
