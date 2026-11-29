@@ -36,7 +36,7 @@ const LOCS = [
   { name: 'ДОМ', bg: 'img/bg3.jpg', fx: 0.55, alt: { bg: 'img/bg4.jpg', fx: 0.4 }, wall: '#7a2a1e', line: '#521810', floor: '#302020', ceil: '#140a0a', foes: ['valera', 'sanya', 'brikx3'], flee: 'го в некст дом' },
   { name: 'ЛОГОВО МАКСА', bg: 'img/bg.webp', fx: 0.5, wall: '#3a0a0a', line: '#200404', floor: '#1a0505', ceil: '#0a0000', foes: ['brikx2'] },
 ];
-const NAMES = { kolya: 'КОЛЯ', misha: 'МИША', brikx1: 'БРИКС', brikx2: 'БРИКС', brikx3: 'БРИКС', nams: 'НАМС', sega: 'СЕГА', valera: 'ВАЛЕРА', sanya: 'САНЯ', max: 'МАКС' };
+const NAMES = { kolya: 'КОЛЯ', misha: 'МИША', brikx1: 'БРИК', brikx2: 'БРИК', brikx3: 'БРИК', nams: 'НАМС', sega: 'СЕГА', valera: 'ВАЛЕРА', sanya: 'САНЯ', max: 'МАКС' };
 const nm = lv => NAMES[lv.id];
 const MAXSPR = ['max1', 'max2', 'max3', 'max']; // Max's photo per encounter; the vodka one is saved for the final
 function shadow(src) {
@@ -75,11 +75,12 @@ const load = (id, src = 'img/' + id + '.png', h, key) => new Promise(r => { cons
 
 // ---------- state ----------
 let lvl = Math.min(+localStorage.getItem('pm_lvl') || 0, LEVELS.length - 1);
-let cat = null;
+let cat = null, puked = false;
 let st = 'load', t0 = 0, ps = 0, os = 0, bob = 0, now = 0;
 const L = () => LEVELS[lvl], LOC = () => LOCS[L().loc];
 const set = s => { st = s; t0 = now; };
-function start() { ps = 0; os = 0; cat = null; set('intro'); }
+function start() { ps = 0; os = 0; cat = null; puked = false; set('intro'); }
+const PUKE_MS = 1400, pukes = () => L().id === 'brikx2'; // the last Brik throws up before passing out
 
 function tap() {
   const dt = now - t0;
@@ -94,7 +95,7 @@ function tap() {
       set(L().boss ? 'flee' : 'win'); jingle(WIN, 'square'); boom('#ffffff');
     }
   }
-  else if ((st === 'win' && dt > 900) || (st === 'flee' && dt > 2200)) { lvl++; localStorage.setItem('pm_lvl', lvl); start(); }
+  else if ((st === 'win' && dt > (pukes() ? PUKE_MS + 900 : 900)) || (st === 'flee' && dt > 2200)) { lvl++; localStorage.setItem('pm_lvl', lvl); start(); }
   else if (st === 'lose' && dt > 900) start();
   else if (st === 'end' && dt > 2000) { lvl = 0; localStorage.setItem('pm_lvl', 0); set('title'); }
 }
@@ -114,6 +115,17 @@ function gulp() { // bubble "bloop", pitch climbs as the glass empties
   tone(f, f * 2.2, 0.09, 'sine', 0.45);
   tone(f * 0.5, f * 0.45, 0.07, 'triangle', 0.25);
   if (ps % 10 === 0) tone(1568, 1568, 0.25, 'triangle', 0.18, 0.03); // "clink" every 10 sips
+}
+function puke() { // filtered noise "bleurgh" over a sagging low growl
+  const a = audio(), t = a.currentTime, len = 1.2;
+  const buf = a.createBuffer(1, a.sampleRate * len, a.sampleRate), ch = buf.getChannelData(0);
+  for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+  const n = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  n.buffer = buf; f.type = 'lowpass'; f.Q.value = 6;
+  f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(1400, t + 0.25); f.frequency.linearRampToValueAtTime(400, t + len);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.08); g.gain.setValueAtTime(0.6, t + 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  n.connect(f).connect(g).connect(a.destination); n.start(t); n.stop(t + len);
+  tone(140, 70, 1.0, 'sawtooth', 0.25);
 }
 function meow() { // sawtooth through a sweeping band-pass = cartoon "meeoow"
   const a = audio(), t = a.currentTime, o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
@@ -138,7 +150,7 @@ const boom = c => { shake = 7; flash = { c, a: 0.55 }; };
 function drawP(dt) {
   for (let i = P.length - 1; i >= 0; i--) {
     const p = P[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.life -= dt;
-    if (p.life <= 0) P.splice(i, 1); else rect(p.x, p.y, 2, 2, '#f0b030');
+    if (p.life <= 0) P.splice(i, 1); else rect(p.x, p.y, p.s || 2, p.s || 2, p.c || '#f0b030');
   }
 }
 function overlay() { // vignette + scanlines, rendered once
@@ -220,20 +232,28 @@ function hand(fill, d) {
   rect(128, y, 2, 32, '#e8f4ff');
 }
 
-function face(x, y, d, mood) {
-  const r = Math.round(224 + 31 * d), g = Math.round(160 - 90 * d), b = Math.round(112 - 60 * d);
+function face(x, y, d, mood) { // d = drunkenness 0..1, each stage adds a symptom
+  x += Math.round(Math.sin(now / 400) * d * 3); // head wobble
+  const r = Math.round(224 + 31 * d), g = Math.round(160 - 110 * d), b = Math.round(112 - 70 * d), lidC = `rgb(${r - 40},${g - 30},${b - 20})`;
   rect(x, y, 28, 30, `rgb(${r},${g},${b})`); rect(x - 1, y - 2, 30, 8, '#2a1a10');
-  const look = Math.round(Math.sin(now / 700) * 2);
   if (mood === 'lose') { txt('x', x + 8, y + 17, 9, '#000'); txt('x', x + 20, y + 17, 9, '#000'); }
   else {
-    const lid = d > 0.5 ? 2 : 4;
+    const look = Math.round(Math.sin(now / 700) * 2), jit = d > 0.7 ? Math.round(Math.random() * 2 - 1) : 0;
+    const cross = d > 0.45 ? 2 : 0; // eyes drift together
     rect(x + 5, y + 10, 7, 5, '#fff'); rect(x + 16, y + 10, 7, 5, '#fff');
-    rect(x + 7 + look, y + 11, 3, 3, '#000'); rect(x + 18 + look, y + 11, 3, 3, '#000');
-    rect(x + 5, y + 10, 7, 5 - lid, `rgb(${r - 30},${g - 30},${b - 30})`); rect(x + 16, y + 10, 7, 5 - lid, `rgb(${r - 30},${g - 30},${b - 30})`);
+    if (d > 0.55) { rect(x + 5, y + 14, 7, 1, '#e04040'); rect(x + 16, y + 14, 7, 1, '#e04040'); } // bloodshot
+    rect(x + 7 + look + cross + jit, y + 11, 3, 3, '#000'); rect(x + 18 + look - cross + jit, y + 11, 3, 3, '#000');
+    const lid = Math.round(d * 4); // eyelids sink
+    if (lid) { rect(x + 5, y + 10, 7, lid, lidC); rect(x + 16, y + 10, 7, lid, lidC); }
   }
-  if (d > 0.3) { rect(x + 3, y + 17, 5, 3, '#ff4040'); rect(x + 20, y + 17, 5, 3, '#ff4040'); }
+  if (d > 0.25) { rect(x + 3, y + 17, 5, 3, '#ff4040'); rect(x + 20, y + 17, 5, 3, '#ff4040'); } // cheeks
+  if (d > 0.35) { const n = d > 0.7 ? 6 : 4; rect(x + 14 - n / 2, y + 15, n, n - 1, '#d01010'); } // red nose grows
+  if (d > 0.6) rect(x + 25, y + 6 + (now / 60 % 10), 2, 3, '#80c8ff'); // sweat drop
   if (mood === 'win') { rect(x + 8, y + 22, 12, 2, '#400'); rect(x + 7, y + 20, 2, 2, '#400'); rect(x + 19, y + 20, 2, 2, '#400'); }
+  else if (d > 0.75) { rect(x + 9, y + 22, 10, 5, '#400'); rect(x + 12, y + 25, 5, 3, '#e05070'); } // gaping mouth, tongue out
+  else if (d > 0.5) { rect(x + 9, y + 23, 4, 2, '#400'); rect(x + 13, y + 24, 4, 2, '#400'); rect(x + 17, y + 23, 3, 2, '#400'); } // wavy
   else rect(x + 9, y + 23, 10, 2, '#400');
+  if (d > 0.8 && Math.sin(now / 900) > 0.9) txt('ик!', x + 34, y + 6, 8, '#fff');
 }
 
 function bar(x, y, w, f, col) { rect(x, y, w, 7, '#111'); rect(x + 1, y + 1, (w - 2) * Math.min(1, f), 5, col); }
@@ -270,14 +290,14 @@ function frame(ms) {
   }
 
   const lv = L(), loc = LOC();
-  if (st === 'intro' && el > 3000) { set('fight'); cat = Math.random() < 0.5 ? { at: now + 1500 + Math.random() * 4000, x: -60 } : null; } // black cat crosses in ~half the fights
+  if (st === 'intro' && el > 3000) { set('fight'); cat = Math.random() < 0.3 ? { at: now + 1500 + Math.random() * 4000, x: -60 } : null; } // black cat crosses in ~30% of fights
   if (cat && now > cat.at) {
     if (!cat.meowed) { cat.meowed = true; meow(); POP.push({ s: 'МЯУ!', x: 50, y: 170, life: 1, col: '#fff' }); }
     cat.x += 85 * dt; if (cat.x > W + 60) cat = null;
   }
   if (st === 'fight') { os += lv.rate * dt * (0.75 + Math.random() * 0.5); if (os >= N) { os = N; set(lv.final ? 'end' : 'lose'); if (ac) jingle(LOSE, 'sawtooth', 0.16); boom('#ff2020'); tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('error'); } }
 
-  const d = Math.min(1, ps / N * 0.7 + lvl / LEVELS.length * 0.3); // drunkenness
+  const d = Math.min(1, lvl / (LEVELS.length - 1) * 0.75 + ps / N * 0.25); // drunkenness: mostly builds level by level
   ctx.save();
   ctx.translate(W / 2 + (Math.random() - 0.5) * shake, 150 + (Math.random() - 0.5) * shake); ctx.rotate(Math.sin(t * 1.3) * 0.05 * d); ctx.translate(-W / 2, -150);
   // 2.5D: camera sway shifts each depth layer by a different amount (far bg slow, near table fast)
@@ -285,10 +305,16 @@ function frame(ms) {
   const layer = (k, draw) => { ctx.save(); ctx.translate(sx * k, sy * k); draw(); ctx.restore(); };
   layer(0.25, () => scene(lv.bg ? lv : loc, t));
   const fo = { scale: (lv.boss ? 1.05 + lv.loc * 0.07 : 1) * 1.2, ghost: Math.sin(t * 1.7) * 8 * d };
-  if (st === 'win') { const k = Math.min(1, el / 500); fo.rot = k * 1.4; fo.dy = k * 40; }
+  const fallAt = pukes() ? PUKE_MS : 0;
+  if (st === 'win') { const k = Math.min(1, Math.max(0, el - fallAt) / 500); fo.rot = k * 1.4; fo.dy = k * 40; }
+  if (st === 'win' && pukes() && el < PUKE_MS) { // green stream from Brik's mouth
+    if (!puked) { puked = true; puke(); shake = 4; POP.push({ s: 'БУЭЭЭ!', x: 70, y: 100, life: 1.3, col: '#7ddc3a' }); }
+    const s = SPR.brikx2, h = 150 * fo.scale, w = s.width * h / s.height;
+    for (let i = 0; i < 3; i++) P.push({ x: W / 2 - w / 2 + w * 0.28, y: 236 - h + h * 0.31, vx: 25 + Math.random() * 45, vy: -15 + Math.random() * 25, life: 0.9, c: Math.random() < 0.5 ? '#7ddc3a' : '#b8c838', s: 3 });
+  }
   if (st === 'flee') fo.dx = Math.max(0, el - 1200) * 0.15;
   layer(0.7, () => foe(lv.id === 'max' ? MAXSPR[lv.loc] : lv.id, t, fo));
-  if (cat && now > cat.at && SPR.cat) layer(1, () => ctx.drawImage(SPR.cat, cat.x, 186 - Math.abs(Math.sin(t * 14)) * 2, 52, 37));
+  if (cat && now > cat.at && SPR.cat) layer(1, () => ctx.drawImage(SPR.cat, cat.x, 201 - Math.abs(Math.sin(t * 14)), 30, 21));
   layer(1.4, () => { table(1 - os / N); hand(1 - ps / N, d); drawP(dt); });
   ctx.restore();
   overlay();
