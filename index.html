@@ -117,7 +117,7 @@ function txt(s, x, y, size = 10, col = '#fff', align = 'center') {
 const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
 
 function scene(loc, t) {
-  if (SPR.bg) { ctx.drawImage(SPR.bg, 0, -20, W, 320); rect(0, 0, W, VIEW, 'rgba(0,0,0,.3)'); return; }
+  if (SPR.bg) { ctx.drawImage(SPR.bg, -15, -30, W + 30, 340); rect(-15, -15, W + 30, VIEW + 30, 'rgba(0,0,0,.3)'); return; }
   rect(0, 0, W, 60, loc.ceil);
   const flick = Math.sin(t * 13) > 0.92 ? '#887733' : '#ffee88';
   rect(W / 2 - 10, 0, 20, 6, flick);
@@ -145,8 +145,8 @@ function foe(id, t, opts = {}) {
 }
 
 function table(oFill) {
-  rect(0, 222, W, 4, '#8a5a30'); rect(0, 226, W, VIEW - 226, '#5a3418');
-  for (let x = 0; x < W; x += 30) rect(x, 226, 1, VIEW - 226, '#40240f');
+  rect(-30, 222, W + 60, 4, '#8a5a30'); rect(-30, 226, W + 60, VIEW - 226 + 20, '#5a3418');
+  for (let x = -30; x < W + 30; x += 30) rect(x, 226, 1, VIEW - 226, '#40240f');
   // opponent's bottle
   rect(40, 196, 10, 26, '#1f5a2a'); rect(43, 188, 4, 8, '#1f5a2a');
   rect(41, 196 + 26 * (1 - oFill), 8, 26 * oFill, '#d8a030');
@@ -215,14 +215,16 @@ function frame(ms) {
 
   const d = Math.min(1, ps / N * 0.7 + lvl / LEVELS.length * 0.3); // drunkenness
   ctx.save();
-  ctx.translate(W / 2, 150); ctx.rotate(Math.sin(t * 1.3) * 0.05 * d); ctx.translate(-W / 2 + Math.sin(t * 0.9) * 5 * d, -150);
-  scene(loc, t);
-  const fo = { scale: lv.boss ? 1.05 + lv.loc * 0.07 : 1, ghost: Math.sin(t * 1.7) * 8 * d };
+  ctx.translate(W / 2, 150); ctx.rotate(Math.sin(t * 1.3) * 0.05 * d); ctx.translate(-W / 2, -150);
+  // 2.5D: camera sway shifts each depth layer by a different amount (far bg slow, near table fast)
+  const sx = Math.sin(t * 0.9) * (3 + 6 * d), sy = Math.sin(t * 1.4) * (1.5 + 2 * d) + bob * 0.5;
+  const layer = (k, draw) => { ctx.save(); ctx.translate(sx * k, sy * k); draw(); ctx.restore(); };
+  layer(0.25, () => scene(loc, t));
+  const fo = { scale: (lv.boss ? 1.05 + lv.loc * 0.07 : 1) * 1.2, ghost: Math.sin(t * 1.7) * 8 * d };
   if (st === 'win') { const k = Math.min(1, el / 500); fo.rot = k * 1.4; fo.dy = k * 40; }
   if (st === 'flee') fo.dx = Math.max(0, el - 1200) * 0.15;
-  foe(lv.id === 'max' && !lv.final ? 'shadow' : lv.id, t, fo);
-  table(1 - os / N);
-  hand(1 - ps / N, d);
+  layer(0.7, () => foe(lv.id === 'max' && !lv.final ? 'shadow' : lv.id, t, fo));
+  layer(1.4, () => { table(1 - os / N); hand(1 - ps / N, d); });
   ctx.restore();
   if (st === 'lose' || st === 'end') rect(0, 0, W, VIEW, 'rgba(160,0,0,.35)');
   hud(d, st === 'lose' || st === 'end' ? 'lose' : (st === 'win' || st === 'flee') ? 'win' : 'ok');
