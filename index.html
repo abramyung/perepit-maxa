@@ -51,6 +51,7 @@ LOCS.forEach((L, i) => {
   L.foes.forEach((id, j) => LEVELS.push({ loc: i, id, rate: 2 + i * 0.6 + j * 0.3 }));
   LEVELS.push({ loc: i, id: 'max', boss: true, final: i === 3, rate: i === 3 ? 5 : 3 + i * 0.6 }); // sips/sec
 });
+const ALL_LINES = LEVELS.filter(l => !l.final).map(l => l.boss ? TAUNTS[l.loc] : QUOTES[l.id]);
 console.assert(LEVELS.length === 13 && LEVELS[12].final && LEVELS.filter(l => l.boss).length === 4, 'level table broken');
 
 // ---------- sprites: photo -> chunky posterized pixels ----------
@@ -299,6 +300,7 @@ function frame(ms) {
     bubble(lv.boss ? TAUNTS[lv.loc] : QUOTES[lv.id], 70);
     if (el > 1200) txt(String(3 - Math.floor((el - 1200) / 600)), W / 2, 200, 40, '#fff');
   }
+  if (st === 'fight' && lv.final) bubble(ALL_LINES[Math.floor(el / 800) % ALL_LINES.length], 70); // final Max repeats everyone's lines
   if (st === 'fight' && el < 600) txt('ПЕЙ!', W / 2, 140, 30, '#ffcc00');
   if (st === 'fight' && el > 600 && el < 3000 && !ps) txt('ТАПАЙ!', W / 2, 140, 18, '#fff');
   if (st === 'win') { txt(`${nm(lv)} В ОТКЛЮЧКЕ`, W / 2, 50, 12, '#ffcc00'); if (el > 900) txt('ТАПНИ ДАЛЬШЕ', W / 2, 70, 9); }
