@@ -42,15 +42,15 @@ function shadow(src) {
 const TAUNTS = ['ну давай, попробуй', 'опять ты?', 'последний раз говорю...', 'всё. теперь серьёзно.'];
 const LEVELS = [];
 LOCS.forEach((L, i) => {
-  L.foes.forEach((id, j) => LEVELS.push({ loc: i, id, rate: 3 + i * 0.9 + j * 0.4 }));
-  LEVELS.push({ loc: i, id: 'max', boss: true, final: i === 3, rate: i === 3 ? 7.2 : 4.6 + i * 0.9 }); // sips/sec
+  L.foes.forEach((id, j) => LEVELS.push({ loc: i, id, rate: 2 + i * 0.6 + j * 0.3 }));
+  LEVELS.push({ loc: i, id: 'max', boss: true, final: i === 3, rate: i === 3 ? 5 : 3 + i * 0.6 }); // sips/sec
 });
 console.assert(LEVELS.length === 13 && LEVELS[12].final && LEVELS.filter(l => l.boss).length === 4, 'level table broken');
 
 // ---------- sprites: photo -> chunky posterized pixels ----------
 const SPR = {};
-function pixelate(im) {
-  const h = 96, w = Math.round(im.width * h / im.height);
+function pixelate(im, h = 96) {
+  const w = Math.round(im.width * h / im.height);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h);
   try {
@@ -63,7 +63,7 @@ function pixelate(im) {
   } catch (e) { /* file:// taints the canvas: keep unposterized */ }
   return c;
 }
-const load = id => new Promise(r => { const im = new Image(); im.onload = () => { SPR[id] = pixelate(im); r(); }; im.onerror = r; im.src = 'img/' + id + '.png'; });
+const load = (id, src = 'img/' + id + '.png', h) => new Promise(r => { const im = new Image(); im.onload = () => { SPR[id] = pixelate(im, h); r(); }; im.onerror = r; im.src = src; });
 
 // ---------- state ----------
 let lvl = Math.min(+localStorage.getItem('pm_lvl') || 0, LEVELS.length - 1);
@@ -98,6 +98,7 @@ function txt(s, x, y, size = 10, col = '#fff', align = 'center') {
 const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
 
 function scene(loc, t) {
+  if (SPR.bg) { ctx.drawImage(SPR.bg, 0, -20, W, 320); rect(0, 0, W, VIEW, 'rgba(0,0,0,.3)'); return; }
   rect(0, 0, W, 60, loc.ceil);
   const flick = Math.sin(t * 13) > 0.92 ? '#887733' : '#ffee88';
   rect(W / 2 - 10, 0, 20, 6, flick);
@@ -225,7 +226,7 @@ function frame(ms) {
   }
   requestAnimationFrame(frame);
 }
-Promise.all(['max', ...LOCS.flatMap(l => l.foes)].map(load)).then(() => { SPR.shadow = shadow(SPR.max); set('title'); });
+Promise.all([load('bg', 'img/bg.webp', 320), ...['max', ...LOCS.flatMap(l => l.foes)].map(id => load(id))]).then(() => { SPR.shadow = shadow(SPR.max); set('title'); });
 requestAnimationFrame(frame);
 </script>
 </body>
