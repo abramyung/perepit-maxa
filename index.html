@@ -76,12 +76,12 @@ function tap() {
   const dt = now - t0;
   if (st === 'title') start();
   else if (st === 'fight') {
-    ps++; bob = 7;
+    ps++; bob = 7; gulp();
     tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light');
-    if (L().final) { os = Math.max(os, ps + 2); if (os >= N) { os = N; set('end'); } } // Max can't be outdrunk: always 2 sips ahead
+    if (L().final) { os = Math.max(os, ps + 2); if (os >= N) { os = N; set('end'); jingle(LOSE, 'sawtooth', 0.16); } } // Max can't be outdrunk: always 2 sips ahead
     else if (ps >= N) {
       tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('success');
-      set(L().boss ? 'flee' : 'win');
+      set(L().boss ? 'flee' : 'win'); jingle(WIN, 'square');
     }
   }
   else if ((st === 'win' && dt > 900) || (st === 'flee' && dt > 2200)) { lvl++; localStorage.setItem('pm_lvl', lvl); start(); }
@@ -89,6 +89,24 @@ function tap() {
   else if (st === 'end' && dt > 2000) { lvl = 0; localStorage.setItem('pm_lvl', 0); set('title'); }
 }
 addEventListener('pointerdown', e => { e.preventDefault(); tap(); });
+
+// ---------- sound (WebAudio, no files) ----------
+let ac;
+function audio() { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; }
+function tone(f0, f1, dur, type = 'sine', vol = 0.4, delay = 0) {
+  const a = audio(), t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.6);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function gulp() { // bubble "bloop", pitch climbs as the glass empties
+  const f = (220 + ps * 9) * (0.95 + Math.random() * 0.1);
+  tone(f, f * 2.2, 0.09, 'sine', 0.45);
+  tone(f * 0.5, f * 0.45, 0.07, 'triangle', 0.25);
+  if (ps % 10 === 0) tone(1568, 1568, 0.25, 'triangle', 0.18, 0.03); // "clink" every 10 sips
+}
+const jingle = (notes, type, step = 0.09) => notes.forEach((f, i) => tone(f, f, 0.22, type, 0.3, i * step));
+const WIN = [523, 659, 784, 1047], LOSE = [392, 330, 262, 196];
 
 // ---------- drawing helpers ----------
 function txt(s, x, y, size = 10, col = '#fff', align = 'center') {
@@ -193,7 +211,7 @@ function frame(ms) {
 
   const lv = L(), loc = LOC();
   if (st === 'intro' && el > 3000) set('fight');
-  if (st === 'fight') { os += lv.rate * dt * (0.75 + Math.random() * 0.5); if (os >= N) { os = N; set(lv.final ? 'end' : 'lose'); tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('error'); } }
+  if (st === 'fight') { os += lv.rate * dt * (0.75 + Math.random() * 0.5); if (os >= N) { os = N; set(lv.final ? 'end' : 'lose'); if (ac) jingle(LOSE, 'sawtooth', 0.16); tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('error'); } }
 
   const d = Math.min(1, ps / N * 0.7 + lvl / LEVELS.length * 0.3); // drunkenness
   ctx.save();
