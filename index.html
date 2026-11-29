@@ -33,11 +33,12 @@ if (tg) { tg.ready(); tg.expand(); tg.onEvent('viewportChanged', fit); tg.disabl
 const LOCS = [
   { name: 'КОМНАТА', bg: 'img/bg1.jpg', fx: 0.55, wall: '#5a3a22', line: '#3e2716', floor: '#3a2a20', ceil: '#1a1410', foes: ['kolya', 'misha', 'brikx1'], flee: 'го в некст комнату' },
   { name: 'ЭТАЖ', bg: 'img/bg2.jpg', fx: 0.25, wall: '#4a4a56', line: '#30303a', floor: '#2a2a30', ceil: '#121216', foes: ['nams', 'sega'], flee: 'го в некст этаж' },
-  { name: 'ДОМ', bg: 'img/bg3.jpg', fx: 0.55, wall: '#7a2a1e', line: '#521810', floor: '#302020', ceil: '#140a0a', foes: ['valera', 'sanya', 'brikx3'], flee: 'го в некст дом' },
+  { name: 'ДОМ', bg: 'img/bg3.jpg', fx: 0.55, alt: { bg: 'img/bg4.jpg', fx: 0.4 }, wall: '#7a2a1e', line: '#521810', floor: '#302020', ceil: '#140a0a', foes: ['valera', 'sanya', 'brikx3'], flee: 'го в некст дом' },
   { name: 'ЛОГОВО МАКСА', bg: 'img/bg.webp', fx: 0.5, wall: '#3a0a0a', line: '#200404', floor: '#1a0505', ceil: '#0a0000', foes: ['brikx2'] },
 ];
 const NAMES = { kolya: 'КОЛЯ', misha: 'МИША', brikx1: 'БРИКС', brikx2: 'БРИКС', brikx3: 'БРИКС', nams: 'НАМС', sega: 'СЕГА', valera: 'ВАЛЕРА', sanya: 'САНЯ', max: 'МАКС' };
-const nm = lv => lv.id === 'max' && !lv.final ? '???' : NAMES[lv.id]; // Max stays hidden until the final fight
+const nm = lv => NAMES[lv.id];
+const MAXSPR = ['max1', 'max2', 'max3', 'max']; // Max's photo per encounter; the vodka one is saved for the final
 function shadow(src) {
   const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
   const x = c.getContext('2d'); x.drawImage(src, 0, 0);
@@ -48,8 +49,8 @@ const TAUNTS = ['сынок....', 'мин гокубын!', 'уруй айхал
 const QUOTES = { nams: 'урагшаа!!!', misha: 'хахахахахах', sega: 'гаддэмит', kolya: 'справедливо', valera: 'ХХААААА!', sanya: 'Es ist vorbei.', brikx1: 'дшч', brikx3: 'а так если честно...', brikx2: 'бля братан' }; // brikx in order of appearance: room, house, lair
 const LEVELS = [];
 LOCS.forEach((L, i) => {
-  L.foes.forEach((id, j) => LEVELS.push({ loc: i, id, rate: 2 + i * 0.6 + j * 0.3 }));
-  LEVELS.push({ loc: i, id: 'max', boss: true, final: i === 3, rate: i === 3 ? 5 : 3 + i * 0.6 }); // sips/sec
+  L.foes.forEach((id, j) => LEVELS.push({ loc: i, id, rate: 2 + i * 0.6 + j * 0.3, ...(L.alt && j % 2 ? L.alt : {}) }));
+  LEVELS.push({ loc: i, id: 'max', boss: true, final: i === 3, rate: i === 3 ? 5 : 3 + i * 0.6, ...(L.alt && L.foes.length % 2 ? L.alt : {}) }); // sips/sec
 });
 const ALL_LINES = LEVELS.filter(l => !l.final).map(l => l.boss ? TAUNTS[l.loc] : QUOTES[l.id]);
 console.assert(LEVELS.length === 13 && LEVELS[12].final && LEVELS.filter(l => l.boss).length === 4, 'level table broken');
@@ -282,11 +283,11 @@ function frame(ms) {
   // 2.5D: camera sway shifts each depth layer by a different amount (far bg slow, near table fast)
   const sx = Math.sin(t * 0.9) * (3 + 6 * d), sy = Math.sin(t * 1.4) * (1.5 + 2 * d) + bob * 0.5;
   const layer = (k, draw) => { ctx.save(); ctx.translate(sx * k, sy * k); draw(); ctx.restore(); };
-  layer(0.25, () => scene(loc, t));
+  layer(0.25, () => scene(lv.bg ? lv : loc, t));
   const fo = { scale: (lv.boss ? 1.05 + lv.loc * 0.07 : 1) * 1.2, ghost: Math.sin(t * 1.7) * 8 * d };
   if (st === 'win') { const k = Math.min(1, el / 500); fo.rot = k * 1.4; fo.dy = k * 40; }
   if (st === 'flee') fo.dx = Math.max(0, el - 1200) * 0.15;
-  layer(0.7, () => foe(lv.id === 'max' && !lv.final ? 'shadow' : lv.id, t, fo));
+  layer(0.7, () => foe(lv.id === 'max' ? MAXSPR[lv.loc] : lv.id, t, fo));
   if (cat && now > cat.at && SPR.cat) layer(1, () => ctx.drawImage(SPR.cat, cat.x, 186 - Math.abs(Math.sin(t * 14)) * 2, 52, 37));
   layer(1.4, () => { table(1 - os / N); hand(1 - ps / N, d); drawP(dt); });
   ctx.restore();
@@ -304,7 +305,7 @@ function frame(ms) {
   if (st === 'fight' && el < 600) txt('ПЕЙ!', W / 2, 140, 30, '#ffcc00');
   if (st === 'fight' && el > 600 && el < 3000 && !ps) txt('ТАПАЙ!', W / 2, 140, 18, '#fff');
   if (st === 'win') { txt(`${nm(lv)} В ОТКЛЮЧКЕ`, W / 2, 50, 12, '#ffcc00'); if (el > 900) txt('ТАПНИ ДАЛЬШЕ', W / 2, 70, 9); }
-  if (st === 'flee') { if (el < 1600) bubble(loc.flee, 60); else txt('??? СВАЛИЛ...', W / 2, 60, 12, '#ffcc00'); if (el > 2200) txt('ТАПНИ ЗА НИМ', W / 2, 80, 9); }
+  if (st === 'flee') { if (el < 1600) bubble(loc.flee, 60); else txt('МАКС СВАЛИЛ...', W / 2, 60, 12, '#ffcc00'); if (el > 2200) txt('ТАПНИ ЗА НИМ', W / 2, 80, 9); }
   if (st === 'lose') { txt(`${nm(lv)} ПЕРЕПИЛ ТЕБЯ`, W / 2, 50, 11, '#fff'); bubble(lv.boss ? 'слабак' : QUOTES[lv.id], 62); if (el > 900) txt('ТАПНИ — ЕЩЁ РАЗ', W / 2, 100, 9); }
   if (st === 'end') {
     if (el < 1500) bubble('я же говорил', 60);
@@ -314,7 +315,7 @@ function frame(ms) {
   fxTop(dt);
   requestAnimationFrame(frame);
 }
-Promise.all([...LOCS.map(l => load(l.bg, l.bg, 320)), load('cat', 'img/cat.png', 40, true),...['max', ...LOCS.flatMap(l => l.foes)].map(id => load(id))]).then(() => { SPR.shadow = shadow(SPR.max); set('title'); });
+Promise.all([...LOCS.flatMap(l => l.alt ? [l, l.alt] : [l]).map(l => load(l.bg, l.bg, 320)), ...MAXSPR.slice(0, 3).map(id => load(id)), load('cat', 'img/cat.png', 40, true),...['max', ...LOCS.flatMap(l => l.foes)].map(id => load(id))]).then(() => { SPR.shadow = shadow(SPR.max); set('title'); });
 requestAnimationFrame(frame);
 </script>
 </body>
