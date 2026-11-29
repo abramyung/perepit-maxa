@@ -27,11 +27,18 @@ if (tg) { tg.ready(); tg.expand(); tg.onEvent('viewportChanged', fit); tg.disabl
 // ---------- data ----------
 const LOCS = [
   { name: 'КОМНАТА', wall: '#5a3a22', line: '#3e2716', floor: '#3a2a20', ceil: '#1a1410', foes: ['kolya', 'misha', 'brikx1'], flee: 'го в некст комнату' },
-  { name: 'ЭТАЖ', wall: '#4a4a56', line: '#30303a', floor: '#2a2a30', ceil: '#121216', foes: ['nams', 'sega', 'brikx2'], flee: 'го в некст этаж' },
+  { name: 'ЭТАЖ', wall: '#4a4a56', line: '#30303a', floor: '#2a2a30', ceil: '#121216', foes: ['nams', 'sega'], flee: 'го в некст этаж' },
   { name: 'ДОМ', wall: '#7a2a1e', line: '#521810', floor: '#302020', ceil: '#140a0a', foes: ['valera', 'sanya', 'brikx3'], flee: 'го в некст дом' },
-  { name: 'ЛОГОВО МАКСА', wall: '#3a0a0a', line: '#200404', floor: '#1a0505', ceil: '#0a0000', foes: [] },
+  { name: 'ЛОГОВО МАКСА', wall: '#3a0a0a', line: '#200404', floor: '#1a0505', ceil: '#0a0000', foes: ['brikx2'] },
 ];
 const NAMES = { kolya: 'КОЛЯ', misha: 'МИША', brikx1: 'БРИКС', brikx2: 'БРИКС', brikx3: 'БРИКС', nams: 'НАМС', sega: 'СЕГА', valera: 'ВАЛЕРА', sanya: 'САНЯ', max: 'МАКС' };
+const nm = lv => lv.id === 'max' && !lv.final ? '???' : NAMES[lv.id]; // Max stays hidden until the final fight
+function shadow(src) {
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const x = c.getContext('2d'); x.drawImage(src, 0, 0);
+  x.globalCompositeOperation = 'source-atop'; x.fillStyle = '#050505'; x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
 const TAUNTS = ['ну давай, попробуй', 'опять ты?', 'последний раз говорю...', 'всё. теперь серьёзно.'];
 const LEVELS = [];
 LOCS.forEach((L, i) => {
@@ -156,7 +163,7 @@ function hud(d, mood) {
   rect(0, VIEW, W, H - VIEW, '#3a3a3a'); rect(0, VIEW, W, 2, '#6a6a6a'); rect(0, H - 2, W, 2, '#1a1a1a');
   txt('ТЫ', 30, VIEW + 14, 9, '#ffcc00'); bar(4, VIEW + 20, 54, ps / N, '#e03020');
   face(W / 2 - 14, VIEW + 6, d, mood);
-  txt(NAMES[L().id], 150, VIEW + 14, 9, '#ffcc00'); bar(122, VIEW + 20, 54, os / N, '#e03020');
+  txt(nm(L()), 150, VIEW + 14, 9, '#ffcc00'); bar(122, VIEW + 20, 54, os / N, '#e03020');
   txt(`УР ${lvl + 1}/${LEVELS.length}`, 31, H - 5, 7, '#aaa');
 }
 
@@ -176,7 +183,7 @@ function frame(ms) {
 
   if (st === 'load') { txt('ЗАГРУЗКА...', W / 2, H / 2); return requestAnimationFrame(frame); }
   if (st === 'title') {
-    scene(LOCS[3], t); foe('max', t, { dy: Math.sin(t * 2) * 3 });
+    scene(LOCS[3], t); foe('shadow', t, { dy: Math.sin(t * 2) * 3 });
     txt('ПЕРЕПИТЬ', W / 2, 40, 20, '#ffcc00'); txt('МАКСА', W / 2, 64, 24, '#e03020');
     if (Math.floor(t * 2) % 2) txt(lvl ? `ТАПНИ: УРОВЕНЬ ${lvl + 1}` : 'ТАПНИ ЧТОБЫ НАЧАТЬ', W / 2, 300, 9);
     return requestAnimationFrame(frame);
@@ -193,7 +200,7 @@ function frame(ms) {
   const fo = { scale: lv.boss ? 1.05 + lv.loc * 0.07 : 1, ghost: Math.sin(t * 1.7) * 8 * d };
   if (st === 'win' || (st === 'end' && el > 1200)) { const k = Math.min(1, (st === 'end' ? el - 1200 : el) / 500); fo.rot = k * 1.4; fo.dy = k * 40; }
   if (st === 'flee') fo.dx = Math.max(0, el - 1200) * 0.15;
-  foe(lv.id, t, fo);
+  foe(lv.id === 'max' && !lv.final ? 'shadow' : lv.id, t, fo);
   table(1 - os / N);
   hand(1 - ps / N, d);
   ctx.restore();
@@ -202,15 +209,15 @@ function frame(ms) {
 
   if (st === 'intro') {
     txt(`${loc.name}${lv.boss ? ' — БОСС' : ''}`, W / 2, 30, 10, '#aaa');
-    txt(NAMES[lv.id], W / 2, 56, 22, lv.boss ? '#e03020' : '#ffcc00');
+    txt(nm(lv), W / 2, 56, 22, lv.boss ? '#e03020' : '#ffcc00');
     if (lv.boss) bubble(TAUNTS[lv.loc], 70);
     if (el > 1200) txt(String(3 - Math.floor((el - 1200) / 600)), W / 2, 200, 40, '#fff');
   }
   if (st === 'fight' && el < 600) txt('ПЕЙ!', W / 2, 140, 30, '#ffcc00');
   if (st === 'fight' && el > 600 && el < 3000 && !ps) txt('ТАПАЙ!', W / 2, 140, 18, '#fff');
-  if (st === 'win') { txt(`${NAMES[lv.id]} В ОТКЛЮЧКЕ`, W / 2, 50, 12, '#ffcc00'); if (el > 900) txt('ТАПНИ ДАЛЬШЕ', W / 2, 70, 9); }
-  if (st === 'flee') { if (el < 1600) bubble(loc.flee, 60); else txt('МАКС СВАЛИЛ...', W / 2, 60, 12, '#ffcc00'); if (el > 2200) txt('ТАПНИ ЗА НИМ', W / 2, 80, 9); }
-  if (st === 'lose') { txt(`${NAMES[lv.id]} ПЕРЕПИЛ ТЕБЯ`, W / 2, 50, 11, '#fff'); if (lv.boss) bubble('слабак', 62); if (el > 900) txt('ТАПНИ — ЕЩЁ РАЗ', W / 2, 100, 9); }
+  if (st === 'win') { txt(`${nm(lv)} В ОТКЛЮЧКЕ`, W / 2, 50, 12, '#ffcc00'); if (el > 900) txt('ТАПНИ ДАЛЬШЕ', W / 2, 70, 9); }
+  if (st === 'flee') { if (el < 1600) bubble(loc.flee, 60); else txt('??? СВАЛИЛ...', W / 2, 60, 12, '#ffcc00'); if (el > 2200) txt('ТАПНИ ЗА НИМ', W / 2, 80, 9); }
+  if (st === 'lose') { txt(`${nm(lv)} ПЕРЕПИЛ ТЕБЯ`, W / 2, 50, 11, '#fff'); if (lv.boss) bubble('слабак', 62); if (el > 900) txt('ТАПНИ — ЕЩЁ РАЗ', W / 2, 100, 9); }
   if (st === 'end') {
     if (el < 1200) bubble('ладно... ты перепил', 60);
     else { txt('ТЫ ПЕРЕПИЛ', W / 2, 110, 16, '#ffcc00'); txt('МАКСА', W / 2, 136, 24, '#e03020'); }
@@ -218,7 +225,7 @@ function frame(ms) {
   }
   requestAnimationFrame(frame);
 }
-Promise.all(['max', ...LOCS.flatMap(l => l.foes)].map(load)).then(() => set('title'));
+Promise.all(['max', ...LOCS.flatMap(l => l.foes)].map(load)).then(() => { SPR.shadow = shadow(SPR.max); set('title'); });
 requestAnimationFrame(frame);
 </script>
 </body>
