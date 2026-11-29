@@ -76,12 +76,12 @@ function tap() {
   const dt = now - t0;
   if (st === 'title') start();
   else if (st === 'fight') {
-    ps++; bob = 7; gulp();
+    ps++; bob = 7; gulp(); splash();
     tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light');
-    if (L().final) { os = Math.max(os, ps + 2); if (os >= N) { os = N; set('end'); jingle(LOSE, 'sawtooth', 0.16); } } // Max can't be outdrunk: always 2 sips ahead
+    if (L().final) { os = Math.max(os, ps + 2); if (os >= N) { os = N; set('end'); jingle(LOSE, 'sawtooth', 0.16); boom('#ff2020'); } } // Max can't be outdrunk: always 2 sips ahead
     else if (ps >= N) {
       tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('success');
-      set(L().boss ? 'flee' : 'win'); jingle(WIN, 'square');
+      set(L().boss ? 'flee' : 'win'); jingle(WIN, 'square'); boom('#ffffff');
     }
   }
   else if ((st === 'win' && dt > 900) || (st === 'flee' && dt > 2200)) { lvl++; localStorage.setItem('pm_lvl', lvl); start(); }
@@ -107,6 +107,41 @@ function gulp() { // bubble "bloop", pitch climbs as the glass empties
 }
 const jingle = (notes, type, step = 0.09) => notes.forEach((f, i) => tone(f, f, 0.22, type, 0.3, i * step));
 const WIN = [523, 659, 784, 1047], LOSE = [392, 330, 262, 196];
+
+// ---------- cheap fx: splash pixels, popups, shake, flash, CRT overlay ----------
+let shake = 0, flash = null, OVER = null; const P = [], POP = [];
+const POPS = ['БУЛЬ!', 'ХОРОШ!', 'ЕЩЁ!', 'ДО ДНА!', 'ЖЁСТКО!'];
+function splash() {
+  for (let i = 0; i < 4; i++) P.push({ x: 132 + Math.random() * 14, y: 214 - bob, vx: (Math.random() - 0.6) * 60, vy: -60 - Math.random() * 60, life: 0.6 });
+  if (P.length > 80) P.splice(0, P.length - 80);
+  if (ps % 10 === 0) POP.push({ s: POPS[Math.random() * POPS.length | 0], x: 60 + Math.random() * 60, y: 150, life: 0.9 });
+}
+const boom = c => { shake = 7; flash = { c, a: 0.55 }; };
+function drawP(dt) {
+  for (let i = P.length - 1; i >= 0; i--) {
+    const p = P[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.life -= dt;
+    if (p.life <= 0) P.splice(i, 1); else rect(p.x, p.y, 2, 2, '#f0b030');
+  }
+}
+function overlay() { // vignette + scanlines, rendered once
+  if (!OVER) {
+    OVER = document.createElement('canvas'); OVER.width = W; OVER.height = VIEW;
+    const x = OVER.getContext('2d'), g = x.createRadialGradient(W / 2, VIEW / 2, 60, W / 2, VIEW / 2, 190);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)');
+    x.fillStyle = g; x.fillRect(0, 0, W, VIEW);
+    x.fillStyle = 'rgba(0,0,0,.12)'; for (let y = 0; y < VIEW; y += 2) x.fillRect(0, y, W, 1);
+  }
+  ctx.drawImage(OVER, 0, 0);
+}
+function fxTop(dt) {
+  for (let i = POP.length - 1; i >= 0; i--) {
+    const p = POP[i]; p.life -= dt; p.y -= 30 * dt;
+    if (p.life <= 0) { POP.splice(i, 1); continue; }
+    ctx.globalAlpha = Math.min(1, p.life * 2); txt(p.s, p.x, p.y, 14, '#ffcc00'); ctx.globalAlpha = 1;
+  }
+  if (flash) { ctx.globalAlpha = flash.a; rect(0, 0, W, H, flash.c); ctx.globalAlpha = 1; flash.a -= dt * 1.5; if (flash.a <= 0) flash = null; }
+  shake *= 0.85;
+}
 
 // ---------- drawing helpers ----------
 function txt(s, x, y, size = 10, col = '#fff', align = 'center') {
@@ -211,11 +246,11 @@ function frame(ms) {
 
   const lv = L(), loc = LOC();
   if (st === 'intro' && el > 3000) set('fight');
-  if (st === 'fight') { os += lv.rate * dt * (0.75 + Math.random() * 0.5); if (os >= N) { os = N; set(lv.final ? 'end' : 'lose'); if (ac) jingle(LOSE, 'sawtooth', 0.16); tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('error'); } }
+  if (st === 'fight') { os += lv.rate * dt * (0.75 + Math.random() * 0.5); if (os >= N) { os = N; set(lv.final ? 'end' : 'lose'); if (ac) jingle(LOSE, 'sawtooth', 0.16); boom('#ff2020'); tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('error'); } }
 
   const d = Math.min(1, ps / N * 0.7 + lvl / LEVELS.length * 0.3); // drunkenness
   ctx.save();
-  ctx.translate(W / 2, 150); ctx.rotate(Math.sin(t * 1.3) * 0.05 * d); ctx.translate(-W / 2, -150);
+  ctx.translate(W / 2 + (Math.random() - 0.5) * shake, 150 + (Math.random() - 0.5) * shake); ctx.rotate(Math.sin(t * 1.3) * 0.05 * d); ctx.translate(-W / 2, -150);
   // 2.5D: camera sway shifts each depth layer by a different amount (far bg slow, near table fast)
   const sx = Math.sin(t * 0.9) * (3 + 6 * d), sy = Math.sin(t * 1.4) * (1.5 + 2 * d) + bob * 0.5;
   const layer = (k, draw) => { ctx.save(); ctx.translate(sx * k, sy * k); draw(); ctx.restore(); };
@@ -224,8 +259,9 @@ function frame(ms) {
   if (st === 'win') { const k = Math.min(1, el / 500); fo.rot = k * 1.4; fo.dy = k * 40; }
   if (st === 'flee') fo.dx = Math.max(0, el - 1200) * 0.15;
   layer(0.7, () => foe(lv.id === 'max' && !lv.final ? 'shadow' : lv.id, t, fo));
-  layer(1.4, () => { table(1 - os / N); hand(1 - ps / N, d); });
+  layer(1.4, () => { table(1 - os / N); hand(1 - ps / N, d); drawP(dt); });
   ctx.restore();
+  overlay();
   if (st === 'lose' || st === 'end') rect(0, 0, W, VIEW, 'rgba(160,0,0,.35)');
   hud(d, st === 'lose' || st === 'end' ? 'lose' : (st === 'win' || st === 'flee') ? 'win' : 'ok');
 
@@ -245,6 +281,7 @@ function frame(ms) {
     else { txt('МАКСА', W / 2, 100, 24, '#e03020'); txt('НЕВОЗМОЖНО', W / 2, 124, 16, '#ffcc00'); txt('ПЕРЕПИТЬ', W / 2, 146, 16, '#ffcc00'); }
     if (el > 2000) txt('ТАПНИ — С НАЧАЛА', W / 2, 170, 9);
   }
+  fxTop(dt);
   requestAnimationFrame(frame);
 }
 Promise.all([load('bg', 'img/bg.webp', 320), ...['max', ...LOCS.flatMap(l => l.foes)].map(id => load(id))]).then(() => { SPR.shadow = shadow(SPR.max); set('title'); });
