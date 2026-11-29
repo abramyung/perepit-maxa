@@ -12,13 +12,18 @@ canvas{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges}
 </head>
 <body>
 <canvas id="c"></canvas>
+<canvas id="t" style="pointer-events:none"></canvas>
 <script>
 const W = 180, H = 320, VIEW = 280, N = 50; // N = sips to finish the bottle
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false;
+// text lives on a full-resolution canvas on top, so it stays readable over the chunky pixels
+const tc = document.getElementById('t'), tx = tc.getContext('2d'); let TS = 1;
 function fit() {
   const s = Math.min(innerWidth / W, innerHeight / H);
-  Object.assign(cv.style, { width: W * s + 'px', height: H * s + 'px', left: (innerWidth - W * s) / 2 + 'px', top: (innerHeight - H * s) / 2 + 'px' });
+  const css = { width: W * s + 'px', height: H * s + 'px', left: (innerWidth - W * s) / 2 + 'px', top: (innerHeight - H * s) / 2 + 'px' };
+  Object.assign(cv.style, css); Object.assign(tc.style, css);
+  TS = s * (devicePixelRatio || 1); tc.width = Math.round(W * TS); tc.height = Math.round(H * TS);
 }
 addEventListener('resize', fit); fit();
 const tg = window.Telegram && Telegram.WebApp;
@@ -26,10 +31,10 @@ if (tg) { tg.ready(); tg.expand(); tg.onEvent('viewportChanged', fit); tg.disabl
 
 // ---------- data ----------
 const LOCS = [
-  { name: 'КОМНАТА', wall: '#5a3a22', line: '#3e2716', floor: '#3a2a20', ceil: '#1a1410', foes: ['kolya', 'misha', 'brikx1'], flee: 'го в некст комнату' },
-  { name: 'ЭТАЖ', wall: '#4a4a56', line: '#30303a', floor: '#2a2a30', ceil: '#121216', foes: ['nams', 'sega'], flee: 'го в некст этаж' },
-  { name: 'ДОМ', wall: '#7a2a1e', line: '#521810', floor: '#302020', ceil: '#140a0a', foes: ['valera', 'sanya', 'brikx3'], flee: 'го в некст дом' },
-  { name: 'ЛОГОВО МАКСА', wall: '#3a0a0a', line: '#200404', floor: '#1a0505', ceil: '#0a0000', foes: ['brikx2'] },
+  { name: 'КОМНАТА', bg: 'img/bg1.jpg', fx: 0.55, wall: '#5a3a22', line: '#3e2716', floor: '#3a2a20', ceil: '#1a1410', foes: ['kolya', 'misha', 'brikx1'], flee: 'го в некст комнату' },
+  { name: 'ЭТАЖ', bg: 'img/bg2.jpg', fx: 0.25, wall: '#4a4a56', line: '#30303a', floor: '#2a2a30', ceil: '#121216', foes: ['nams', 'sega'], flee: 'го в некст этаж' },
+  { name: 'ДОМ', bg: 'img/bg3.jpg', fx: 0.55, wall: '#7a2a1e', line: '#521810', floor: '#302020', ceil: '#140a0a', foes: ['valera', 'sanya', 'brikx3'], flee: 'го в некст дом' },
+  { name: 'ЛОГОВО МАКСА', bg: 'img/bg.webp', fx: 0.5, wall: '#3a0a0a', line: '#200404', floor: '#1a0505', ceil: '#0a0000', foes: ['brikx2'] },
 ];
 const NAMES = { kolya: 'КОЛЯ', misha: 'МИША', brikx1: 'БРИКС', brikx2: 'БРИКС', brikx3: 'БРИКС', nams: 'НАМС', sega: 'СЕГА', valera: 'ВАЛЕРА', sanya: 'САНЯ', max: 'МАКС' };
 const nm = lv => lv.id === 'max' && !lv.final ? '???' : NAMES[lv.id]; // Max stays hidden until the final fight
@@ -50,31 +55,33 @@ console.assert(LEVELS.length === 13 && LEVELS[12].final && LEVELS.filter(l => l.
 
 // ---------- sprites: photo -> chunky posterized pixels ----------
 const SPR = {};
-function pixelate(im, h = 96) {
+function pixelate(im, h = 96, keyWhite = false) {
   const w = Math.round(im.width * h / im.height);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h);
   try {
     const d = x.getImageData(0, 0, w, h), p = d.data;
     for (let i = 0; i < p.length; i += 4) {
-      p[i + 3] = p[i + 3] > 110 ? 255 : 0;
+      p[i + 3] = p[i + 3] > 110 && !(keyWhite && p[i] > 200 && p[i + 1] > 200 && p[i + 2] > 200) ? 255 : 0;
       for (let k = 0; k < 3; k++) p[i + k] = Math.min(255, Math.round(p[i + k] / 36) * 36);
     }
     x.putImageData(d, 0, 0);
   } catch (e) { /* file:// taints the canvas: keep unposterized */ }
   return c;
 }
-const load = (id, src = 'img/' + id + '.png', h) => new Promise(r => { const im = new Image(); im.onload = () => { SPR[id] = pixelate(im, h); r(); }; im.onerror = r; im.src = src; });
+const load = (id, src = 'img/' + id + '.png', h, key) => new Promise(r => { const im = new Image(); im.onload = () => { SPR[id] = pixelate(im, h, key); r(); }; im.onerror = r; im.src = src; });
 
 // ---------- state ----------
 let lvl = Math.min(+localStorage.getItem('pm_lvl') || 0, LEVELS.length - 1);
+let cat = null;
 let st = 'load', t0 = 0, ps = 0, os = 0, bob = 0, now = 0;
 const L = () => LEVELS[lvl], LOC = () => LOCS[L().loc];
 const set = s => { st = s; t0 = now; };
-function start() { ps = 0; os = 0; set('intro'); }
+function start() { ps = 0; os = 0; cat = null; set('intro'); }
 
 function tap() {
   const dt = now - t0;
+  audio(); // unlock sound on the first tap (iOS/Telegram need a gesture)
   if (st === 'title') start();
   else if (st === 'fight') {
     ps++; bob = 7; gulp(); splash();
@@ -105,6 +112,14 @@ function gulp() { // bubble "bloop", pitch climbs as the glass empties
   tone(f, f * 2.2, 0.09, 'sine', 0.45);
   tone(f * 0.5, f * 0.45, 0.07, 'triangle', 0.25);
   if (ps % 10 === 0) tone(1568, 1568, 0.25, 'triangle', 0.18, 0.03); // "clink" every 10 sips
+}
+function meow() { // sawtooth through a sweeping band-pass = cartoon "meeoow"
+  const a = audio(), t = a.currentTime, o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+  o.type = 'sawtooth'; f.type = 'bandpass'; f.Q.value = 4;
+  o.frequency.setValueAtTime(480, t); o.frequency.linearRampToValueAtTime(820, t + 0.15); o.frequency.linearRampToValueAtTime(520, t + 0.6);
+  f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(2300, t + 0.15); f.frequency.linearRampToValueAtTime(1000, t + 0.6);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6, t + 0.05); g.gain.setValueAtTime(0.6, t + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+  o.connect(f).connect(g).connect(a.destination); o.start(t); o.stop(t + 0.7);
 }
 const jingle = (notes, type, step = 0.09) => notes.forEach((f, i) => tone(f, f, 0.22, type, 0.3, i * step));
 const WIN = [523, 659, 784, 1047], LOSE = [392, 330, 262, 196];
@@ -138,22 +153,28 @@ function fxTop(dt) {
   for (let i = POP.length - 1; i >= 0; i--) {
     const p = POP[i]; p.life -= dt; p.y -= 30 * dt;
     if (p.life <= 0) { POP.splice(i, 1); continue; }
-    ctx.globalAlpha = Math.min(1, p.life * 2); txt(p.s, p.x, p.y, 14, '#ffcc00'); ctx.globalAlpha = 1;
+    tx.globalAlpha = Math.min(1, p.life * 2); txt(p.s, p.x, p.y, 14, p.col || '#ffcc00'); tx.globalAlpha = 1;
   }
   if (flash) { ctx.globalAlpha = flash.a; rect(0, 0, W, H, flash.c); ctx.globalAlpha = 1; flash.a -= dt * 1.5; if (flash.a <= 0) flash = null; }
   shake *= 0.85;
 }
 
 // ---------- drawing helpers ----------
-function txt(s, x, y, size = 10, col = '#fff', align = 'center') {
-  ctx.font = `bold ${size}px monospace`; ctx.textAlign = align;
-  ctx.fillStyle = '#000'; ctx.fillText(s, x + 1, y + 1);
-  ctx.fillStyle = col; ctx.fillText(s, x, y);
+const FONT = size => `900 ${size}px "Arial Black", Impact, Arial, sans-serif`;
+function txt(s, x, y, size = 10, col = '#fff', align = 'center', outline = '#000') {
+  tx.font = FONT(size); tx.textAlign = align; tx.lineJoin = 'round';
+  if (outline) { tx.strokeStyle = outline; tx.lineWidth = Math.max(2, size / 4); tx.strokeText(s, x, y); }
+  tx.fillStyle = col; tx.fillText(s, x, y);
 }
 const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
 
 function scene(loc, t) {
-  if (SPR.bg) { ctx.drawImage(SPR.bg, -15, -30, W + 30, 340); rect(-15, -15, W + 30, VIEW + 30, 'rgba(0,0,0,.3)'); return; }
+  const b = SPR[loc.bg];
+  if (b) { // cover-fit with spare margin for parallax; fx picks the horizontal focus of landscape photos
+    const s = Math.max((W + 30) / b.width, (VIEW + 60) / b.height), w = b.width * s, h = b.height * s;
+    ctx.drawImage(b, Math.min(-15, Math.max(W + 15 - w, W / 2 - w * loc.fx)), (VIEW - h) / 2 - 10, w, h);
+    rect(-15, -15, W + 30, VIEW + 30, 'rgba(0,0,0,.3)'); return;
+  }
   rect(0, 0, W, 60, loc.ceil);
   const flick = Math.sin(t * 13) > 0.92 ? '#887733' : '#ffee88';
   rect(W / 2 - 10, 0, 20, 6, flick);
@@ -224,9 +245,9 @@ function hud(d, mood) {
 }
 
 function bubble(s, y) {
-  ctx.font = 'bold 9px monospace'; const w = ctx.measureText(s).width + 10;
+  tx.font = FONT(9); const w = Math.round(tx.measureText(s).width + 10);
   rect(W / 2 - w / 2, y, w, 16, '#fff'); rect(W / 2 - 3, y + 16, 6, 4, '#fff');
-  txt(s, W / 2, y + 11, 9, '#000');
+  txt(s, W / 2, y + 12, 9, '#000', 'center', null);
 }
 
 // ---------- loop ----------
@@ -236,6 +257,7 @@ function frame(ms) {
   const el = now - t0;
   bob *= 0.8;
   ctx.setTransform(1, 0, 0, 1, 0, 0); rect(0, 0, W, H, '#000');
+  tx.setTransform(1, 0, 0, 1, 0, 0); tx.clearRect(0, 0, tc.width, tc.height); tx.setTransform(TS, 0, 0, TS, 0, 0);
 
   if (st === 'load') { txt('ЗАГРУЗКА...', W / 2, H / 2); return requestAnimationFrame(frame); }
   if (st === 'title') {
@@ -246,7 +268,11 @@ function frame(ms) {
   }
 
   const lv = L(), loc = LOC();
-  if (st === 'intro' && el > 3000) set('fight');
+  if (st === 'intro' && el > 3000) { set('fight'); cat = Math.random() < 0.5 ? { at: now + 1500 + Math.random() * 4000, x: -60 } : null; } // black cat crosses in ~half the fights
+  if (cat && now > cat.at) {
+    if (!cat.meowed) { cat.meowed = true; meow(); POP.push({ s: 'МЯУ!', x: 50, y: 170, life: 1, col: '#fff' }); }
+    cat.x += 85 * dt; if (cat.x > W + 60) cat = null;
+  }
   if (st === 'fight') { os += lv.rate * dt * (0.75 + Math.random() * 0.5); if (os >= N) { os = N; set(lv.final ? 'end' : 'lose'); if (ac) jingle(LOSE, 'sawtooth', 0.16); boom('#ff2020'); tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('error'); } }
 
   const d = Math.min(1, ps / N * 0.7 + lvl / LEVELS.length * 0.3); // drunkenness
@@ -260,6 +286,7 @@ function frame(ms) {
   if (st === 'win') { const k = Math.min(1, el / 500); fo.rot = k * 1.4; fo.dy = k * 40; }
   if (st === 'flee') fo.dx = Math.max(0, el - 1200) * 0.15;
   layer(0.7, () => foe(lv.id === 'max' && !lv.final ? 'shadow' : lv.id, t, fo));
+  if (cat && now > cat.at && SPR.cat) layer(1, () => ctx.drawImage(SPR.cat, cat.x, 186 - Math.abs(Math.sin(t * 14)) * 2, 52, 37));
   layer(1.4, () => { table(1 - os / N); hand(1 - ps / N, d); drawP(dt); });
   ctx.restore();
   overlay();
@@ -285,7 +312,7 @@ function frame(ms) {
   fxTop(dt);
   requestAnimationFrame(frame);
 }
-Promise.all([load('bg', 'img/bg.webp', 320), ...['max', ...LOCS.flatMap(l => l.foes)].map(id => load(id))]).then(() => { SPR.shadow = shadow(SPR.max); set('title'); });
+Promise.all([...LOCS.map(l => load(l.bg, l.bg, 320)), load('cat', 'img/cat.png', 40, true),...['max', ...LOCS.flatMap(l => l.foes)].map(id => load(id))]).then(() => { SPR.shadow = shadow(SPR.max); set('title'); });
 requestAnimationFrame(frame);
 </script>
 </body>
